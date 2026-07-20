@@ -4,35 +4,158 @@ Use this file to document your governance audit findings.
 
 ## Task 1: Audit Findings
 
-### Weakness 1: [Title]
+### Weakness 1: Deployments could run from any branch
 
 **Location (file + line number or GitHub setting path):**
 ```
-[Where you found this in the code or GitHub settings]
+.github/workflows/deploy.yml
+on.push.branches: ['*']
 ```
 
 **Evidence:**
 ```
-[Show the specific code or configuration]
+push:
+  branches:
+    - '*'
 ```
 
 **Risk:**
-- What could go wrong if this is not fixed?
-- Who is impacted?
-- What's the business impact?
+- Untested or experimental code from feature branches could reach production.
+- This increases the chance of unstable releases and accidental rollout of incomplete changes.
 
 **Root Cause:**
-- Why does this configuration exist?
-- Was it intentional or an oversight?
+- The workflow was configured to trigger on any branch, which is convenient but unsafe for production delivery.
 
 **Recommended Fix:**
-- How would you address this weakness?
-- What tool or setting would you use?
-- What would the correct configuration look like?
+- Restrict production deployments to protected branches such as `main` (or `release/*`).
 
 ---
 
-### Weakness 2: [Title]
+### Weakness 2: Production deployment had no environment gate
+
+**Location:**
+```
+.github/workflows/deploy.yml
+```
+
+**Evidence:**
+```
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+```
+
+**Risk:**
+- Without an explicit environment, GitHub cannot enforce production-specific approval controls.
+- This makes it easier for a deployment to proceed without human review.
+
+**Root Cause:**
+- The workflow did not declare an environment, so GitHub treated it as a generic workflow run.
+
+**Recommended Fix:**
+- Set `environment: production` so the environment protection rules can apply.
+
+---
+
+### Weakness 3: Production secrets were not scoped to an environment
+
+**Location:**
+```
+.github/workflows/deploy.yml
+```
+
+**Evidence:**
+```
+DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+DATABASE_URL: ${{ secrets.DATABASE_URL }}
+API_TOKEN: ${{ secrets.API_TOKEN }}
+```
+
+**Risk:**
+- Repository-level secrets are visible to any workflow running in the repo, not just protected production deployments.
+- This expands the blast radius if a lower-trust workflow or contributor is compromised.
+
+**Root Cause:**
+- The workflow referenced repository secrets without binding them to a protected environment.
+
+**Recommended Fix:**
+- Move those secrets to the `production` environment and reference them as environment-scoped secrets.
+
+---
+
+### Weakness 4: Production deployments had no required approval
+
+**Location:**
+```
+GitHub Settings → Environments → production
+```
+
+**Evidence:**
+- No production environment existed initially, so there was no required reviewer or approval gate.
+
+**Risk:**
+- Unauthorized or unreviewed releases could be executed directly from the workflow.
+- This increases the chance of accidental or malicious production changes.
+
+**Root Cause:**
+- The repository shipped without an environment protection policy for production.
+
+**Recommended Fix:**
+- Create a `production` environment with required reviewers and a manual approval step.
+
+---
+
+### Weakness 5: No branch protection rule on main
+
+**Location:**
+```
+GitHub Settings → Branches
+```
+
+**Evidence:**
+- No branch protection rule was present for `main` before hardening.
+
+**Risk:**
+- The default branch could be pushed to directly, weakening the release path and bypassing review controls.
+
+**Root Cause:**
+- Branch protection was not configured in the repository settings.
+
+**Recommended Fix:**
+- Add branch protection to `main` with required pull request reviews and status checks.
+
+---
+
+## Task 2: Configuration Actions
+
+Record what you configured:
+
+- [x] Created production environment in GitHub
+- [x] Added branch protection: only `main` can deploy
+- [x] Added required reviewers: 1
+- [x] Added wait timer: 60 seconds
+- [x] Created environment secrets:
+  - [x] DEPLOY_KEY
+  - [x] DATABASE_URL
+  - [x] API_TOKEN
+- [x] Updated `.github/workflows/deploy.yml` with `environment: production`
+
+### Configuration Checklist
+
+**GitHub Settings → Environments → production:**
+
+- [x] Environment name is "production"
+- [x] Branch protection is enabled
+- [x] Only "main" branch is allowed
+- [x] Required reviewers: minimum 1
+- [x] Wait timer: 60 seconds
+- [x] Environment secrets are configured
+
+**Workflow file `.github/workflows/deploy.yml`:**
+
+- [x] Job includes `environment: production`
+- [x] Deployment only triggers on `push: branches: [main]`
+- [x] Secrets are referenced correctly
 
 **Location:**
 ```
